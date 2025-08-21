@@ -1,0 +1,258 @@
+import React, { useMemo, useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { AlertCircle, CheckCircle2, Info } from "lucide-react";
+
+// ---------- Helpers ----------
+const badge = (status: "normal" | "high" | "low" | "empty") => {
+  const base = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium";
+  switch (status) {
+    case "normal":
+      return <span className={`${base} bg-green-100 text-green-800`}><CheckCircle2 className="h-3 w-3"/> Normal</span>;
+    case "high":
+      return <span className={`${base} bg-red-100 text-red-800`}><AlertCircle className="h-3 w-3"/> High</span>;
+    case "low":
+      return <span className={`${base} bg-yellow-100 text-yellow-800`}><AlertCircle className="h-3 w-3"/> Low</span>;
+    default:
+      return <span className={`${base} bg-gray-100 text-gray-700`}><Info className="h-3 w-3"/> ó</span>;
+  }
+};
+
+function inRange(value: number, [min, max]: [number, number]) {
+  return value >= min && value <= max;
+}
+
+function statusFor(value: string, range: [number, number]) : "empty" | "normal" | "high" | "low" {
+  if (value === "" || value === undefined || value === null) return "empty";
+  const v = Number(value);
+  if (Number.isNaN(v)) return "empty";
+  if (inRange(v, range)) return "normal";
+  return v < range[0] ? "low" : "high";
+}
+
+// Normal ranges (adults). Some are sex-specific; we switch below by selectedSex.
+const RANGES = {
+  vitals: {
+    hr: [60, 100], // bpm
+    sbp: [90, 120], // mmHg
+    dbp: [60, 80],  // mmHg
+    rr: [12, 20],   // breaths/min
+    temp: [36.1, 37.2], // ∞C
+    spo2: [95, 100], // %
+    gcs: [15, 15], // score
+  },
+  labsCommon: {
+    wbc: [4.0, 11.0], // x10^9/L
+    plt: [150, 400],  // x10^9/L
+    na: [135, 145],   // mmol/L
+    k: [3.5, 5.0],
+    cl: [98, 106],
+    hco3: [22, 28],
+    bun: [7, 20], // mg/dL
+    glu: [70, 140], // mg/dL (random)
+    ast: [10, 40], // U/L
+    alt: [7, 56],  // U/L
+    alp: [44, 147], // U/L
+    tbil: [0.1, 1.2], // mg/dL
+    inr: [0.8, 1.2],
+    pt: [11, 13.5], // sec (assay dependent)
+    aptt: [25, 35], // sec (assay dependent)
+    trop: [0, 0.04], // ng/mL (assay dependent)
+    lact: [0.5, 2.0], // mmol/L
+    crp: [0, 10], // mg/L
+  },
+  hb: {
+    male: [13.5, 17.5],
+    female: [12.0, 15.5],
+  },
+  creat: {
+    male: [0.74, 1.35],
+    female: [0.59, 1.04],
+  }
+} as const;
+
+// ---------- UI Components ----------
+const Field = ({ id, label, unit, range, value, onChange }:{
+  id: string;
+  label: string;
+  unit?: string;
+  range: [number, number];
+  value: string;
+  onChange: (v: string) => void;
+}) => {
+  const s = statusFor(value, range);
+  return (
+    <div className="grid grid-cols-12 items-center gap-2 py-1">
+      <Label htmlFor={id} className="col-span-3 text-sm font-medium">{label}</Label>
+      <div className="col-span-4">
+        <Input id={id} type="number" inputMode="decimal" value={value} onChange={(e)=>onChange(e.target.value)} placeholder=""/>
+      </div>
+      <div className="col-span-2 text-sm text-gray-500">{unit || ""}</div>
+      <div className="col-span-3 flex flex-col items-end text-xs">
+        <div>{badge(s)}</div>
+        <div className="text-[11px] text-gray-500">Normal: {range[0]} ñ {range[1]} {unit || ""}</div>
+      </div>
+    </div>
+  );
+};
+
+export default function ERQuickCheck() {
+  const [sex, setSex] = useState<"male"|"female">("male");
+  const [vitals, setVitals] = useState({ hr:"", sbp:"", dbp:"", rr:"", temp:"", spo2:"", gcs:"" });
+  const [labs, setLabs] = useState({
+    wbc:"", hb:"", plt:"", na:"", k:"", cl:"", hco3:"", bun:"", creat:"", glu:"", ast:"", alt:"", alp:"", tbil:"", pt:"", inr:"", aptt:"", trop:"", lact:"", crp:""
+  });
+
+  const hbRange = sex === "male" ? RANGES.hb.male : RANGES.hb.female;
+  const creatRange = sex === "male" ? RANGES.creat.male : RANGES.creat.female;
+
+  const vitalsFlags = useMemo(()=>({
+    hr: statusFor(vitals.hr, RANGES.vitals.hr),
+    sbp: statusFor(vitals.sbp, RANGES.vitals.sbp),
+    dbp: statusFor(vitals.dbp, RANGES.vitals.dbp),
+    rr: statusFor(vitals.rr, RANGES.vitals.rr),
+    temp: statusFor(vitals.temp, RANGES.vitals.temp),
+    spo2: statusFor(vitals.spo2, RANGES.vitals.spo2),
+    gcs: statusFor(vitals.gcs, RANGES.vitals.gcs),
+  }), [vitals]);
+
+  const labFlags = useMemo(()=>({
+    wbc: statusFor(labs.wbc, RANGES.labsCommon.wbc),
+    hb: statusFor(labs.hb, hbRange),
+    plt: statusFor(labs.plt, RANGES.labsCommon.plt),
+    na: statusFor(labs.na, RANGES.labsCommon.na),
+    k: statusFor(labs.k, RANGES.labsCommon.k),
+    cl: statusFor(labs.cl, RANGES.labsCommon.cl),
+    hco3: statusFor(labs.hco3, RANGES.labsCommon.hco3),
+    bun: statusFor(labs.bun, RANGES.labsCommon.bun),
+    creat: statusFor(labs.creat, creatRange),
+    glu: statusFor(labs.glu, RANGES.labsCommon.glu),
+    ast: statusFor(labs.ast, RANGES.labsCommon.ast),
+    alt: statusFor(labs.alt, RANGES.labsCommon.alt),
+    alp: statusFor(labs.alp, RANGES.labsCommon.alp),
+    tbil: statusFor(labs.tbil, RANGES.labsCommon.tbil),
+    pt: statusFor(labs.pt, RANGES.labsCommon.pt),
+    inr: statusFor(labs.inr, RANGES.labsCommon.inr),
+    aptt: statusFor(labs.aptt, RANGES.labsCommon.aptt),
+    trop: statusFor(labs.trop, RANGES.labsCommon.trop),
+    lact: statusFor(labs.lact, RANGES.labsCommon.lact),
+    crp: statusFor(labs.crp, RANGES.labsCommon.crp),
+  }), [labs, sex]);
+
+  const overallVitalsStatus = useMemo(()=>{
+    const vals = Object.values(vitalsFlags).filter(v=>v!=="empty");
+    if (vals.length===0) return "ó";
+    return vals.every(v=>v==="normal") ? "All vitals within normal range" : "One or more vitals are out of range";
+  }, [vitalsFlags]);
+
+  const overallLabsStatus = useMemo(()=>{
+    const vals = Object.values(labFlags).filter(v=>v!=="empty");
+    if (vals.length===0) return "ó";
+    return vals.every(v=>v==="normal") ? "All labs within normal range" : "One or more labs are out of range";
+  }, [labFlags]);
+
+  const resetAll = () => {
+    setVitals({ hr:"", sbp:"", dbp:"", rr:"", temp:"", spo2:"", gcs:"" });
+    setLabs({ wbc:"", hb:"", plt:"", na:"", k:"", cl:"", hco3:"", bun:"", creat:"", glu:"", ast:"", alt:"", alp:"", tbil:"", pt:"", inr:"", aptt:"", trop:"", lact:"", crp:"" });
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl p-6">
+      {/* Header */}
+      <header className="mb-6 flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">ER Quick Check</h1>
+          <p className="text-sm text-gray-600">Ê«ÃÂ… ”—Ì⁄… ··œﬂ Ê—: <span className="font-semibold">œﬂ Ê— „Õ„œ ›Ê“Ì «” ‘«—Ì «·ÿÊ«—Ì</span></p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Select value={sex} onValueChange={(v)=>setSex(v as any)}>
+            <SelectTrigger className="w-[160px]"><SelectValue placeholder="Sex"/></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="male">Male</SelectItem>
+              <SelectItem value="female">Female</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button variant="secondary" onClick={resetAll}>Clear</Button>
+        </div>
+      </header>
+
+      {/* Vitals */}
+      <Card className="mb-6 shadow-sm">
+        <CardHeader>
+          <CardTitle>Vital Signs</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 gap-3">
+            <Field id="hr" label="Heart Rate" unit="bpm" range={RANGES.vitals.hr as [number, number]} value={vitals.hr} onChange={(v)=>setVitals(p=>({...p, hr:v}))}/>
+            <Field id="sbp" label="Systolic BP" unit="mmHg" range={RANGES.vitals.sbp as [number, number]} value={vitals.sbp} onChange={(v)=>setVitals(p=>({...p, sbp:v}))}/>
+            <Field id="dbp" label="Diastolic BP" unit="mmHg" range={RANGES.vitals.dbp as [number, number]} value={vitals.dbp} onChange={(v)=>setVitals(p=>({...p, dbp:v}))}/>
+            <Field id="rr" label="Respiratory Rate" unit="breaths/min" range={RANGES.vitals.rr as [number, number]} value={vitals.rr} onChange={(v)=>setVitals(p=>({...p, rr:v}))}/>
+            <Field id="temp" label="Temperature" unit="∞C" range={RANGES.vitals.temp as [number, number]} value={vitals.temp} onChange={(v)=>setVitals(p=>({...p, temp:v}))}/>
+            <Field id="spo2" label="SpO?" unit="%" range={RANGES.vitals.spo2 as [number, number]} value={vitals.spo2} onChange={(v)=>setVitals(p=>({...p, spo2:v}))}/>
+            <Field id="gcs" label="GCS" range={RANGES.vitals.gcs as [number, number]} value={vitals.gcs} onChange={(v)=>setVitals(p=>({...p, gcs:v}))}/>
+          </div>
+          <div className="mt-3 text-sm">
+            <span className="font-medium">Summary:</span> {overallVitalsStatus}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Labs */}
+      <Card className="mb-6 shadow-sm">
+        <CardHeader>
+          <CardTitle>Emergency Labs</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 gap-3">
+            <Field id="wbc" label="WBC" unit="◊10?/L" range={RANGES.labsCommon.wbc as [number, number]} value={labs.wbc} onChange={(v)=>setLabs(p=>({...p, wbc:v}))}/>
+            <Field id="hb" label="Hemoglobin" unit="g/dL" range={hbRange as [number, number]} value={labs.hb} onChange={(v)=>setLabs(p=>({...p, hb:v}))}/>
+            <Field id="plt" label="Platelets" unit="◊10?/L" range={RANGES.labsCommon.plt as [number, number]} value={labs.plt} onChange={(v)=>setLabs(p=>({...p, plt:v}))}/>
+
+            <Field id="na" label="Sodium" unit="mmol/L" range={RANGES.labsCommon.na as [number, number]} value={labs.na} onChange={(v)=>setLabs(p=>({...p, na:v}))}/>
+            <Field id="k" label="Potassium" unit="mmol/L" range={RANGES.labsCommon.k as [number, number]} value={labs.k} onChange={(v)=>setLabs(p=>({...p, k:v}))}/>
+            <Field id="cl" label="Chloride" unit="mmol/L" range={RANGES.labsCommon.cl as [number, number]} value={labs.cl} onChange={(v)=>setLabs(p=>({...p, cl:v}))}/>
+            <Field id="hco3" label="Bicarbonate (HCO??)" unit="mmol/L" range={RANGES.labsCommon.hco3 as [number, number]} value={labs.hco3} onChange={(v)=>setLabs(p=>({...p, hco3:v}))}/>
+
+            <Field id="bun" label="BUN" unit="mg/dL" range={RANGES.labsCommon.bun as [number, number]} value={labs.bun} onChange={(v)=>setLabs(p=>({...p, bun:v}))}/>
+            <Field id="creat" label="Creatinine" unit="mg/dL" range={creatRange as [number, number]} value={labs.creat} onChange={(v)=>setLabs(p=>({...p, creat:v}))}/>
+
+            <Field id="glu" label="Glucose (random)" unit="mg/dL" range={RANGES.labsCommon.glu as [number, number]} value={labs.glu} onChange={(v)=>setLabs(p=>({...p, glu:v}))}/>
+
+            <Field id="ast" label="AST" unit="U/L" range={RANGES.labsCommon.ast as [number, number]} value={labs.ast} onChange={(v)=>setLabs(p=>({...p, ast:v}))}/>
+            <Field id="alt" label="ALT" unit="U/L" range={RANGES.labsCommon.alt as [number, number]} value={labs.alt} onChange={(v)=>setLabs(p=>({...p, alt:v}))}/>
+            <Field id="alp" label="ALP" unit="U/L" range={RANGES.labsCommon.alp as [number, number]} value={labs.alp} onChange={(v)=>setLabs(p=>({...p, alp:v}))}/>
+            <Field id="tbil" label="Total Bilirubin" unit="mg/dL" range={RANGES.labsCommon.tbil as [number, number]} value={labs.tbil} onChange={(v)=>setLabs(p=>({...p, tbil:v}))}/>
+
+            <Field id="pt" label="PT" unit="sec" range={RANGES.labsCommon.pt as [number, number]} value={labs.pt} onChange={(v)=>setLabs(p=>({...p, pt:v}))}/>
+            <Field id="inr" label="INR" range={RANGES.labsCommon.inr as [number, number]} value={labs.inr} onChange={(v)=>setLabs(p=>({...p, inr:v}))}/>
+            <Field id="aptt" label="aPTT" unit="sec" range={RANGES.labsCommon.aptt as [number, number]} value={labs.aptt} onChange={(v)=>setLabs(p=>({...p, aptt:v}))}/>
+
+            <Field id="trop" label="Troponin (I/T)" unit="ng/mL" range={RANGES.labsCommon.trop as [number, number]} value={labs.trop} onChange={(v)=>setLabs(p=>({...p, trop:v}))}/>
+            <Field id="lact" label="Lactate" unit="mmol/L" range={RANGES.labsCommon.lact as [number, number]} value={labs.lact} onChange={(v)=>setLabs(p=>({...p, lact:v}))}/>
+            <Field id="crp" label="CRP" unit="mg/L" range={RANGES.labsCommon.crp as [number, number]} value={labs.crp} onChange={(v)=>setLabs(p=>({...p, crp:v}))}/>
+          </div>
+          <div className="mt-3 text-sm">
+            <span className="font-medium">Summary:</span> {overallLabsStatus}
+          </div>
+
+          <div className="mt-4 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">
+            <p className="mb-1 font-medium">Notes</p>
+            <ul className="list-disc pl-4">
+              <li>Reference (normal) ranges are for adults and may vary by laboratory and assay.</li>
+              <li>PT/INR, aPTT, and Troponin cutoffs are assay-dependentóalways interpret with your lab's reference.</li>
+              <li>Glucose range shown is for random samples. Fasting normal is typically 70ñ99 mg/dL.</li>
+            </ul>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Footer */}
+      <footer className="mt-6 text-center text-xs text-gray-500">
+        © {new Date().getFullYear()} ó œﬂ Ê— „Õ„œ ›Ê“Ì «” ‘«—Ì «·ÿÊ«—Ì ó ER Quick Check
+      </footer>
+    </div>
+  );
+}
